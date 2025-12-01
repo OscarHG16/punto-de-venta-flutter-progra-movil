@@ -196,6 +196,13 @@ class _CustomersScreenState extends State<CustomersScreen> {
           style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
         ),
         iconTheme: const IconThemeData(color: Colors.white),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh, color: Colors.white),
+            onPressed: _loadCustomers,
+            tooltip: 'Actualizar clientes',
+          ),
+        ],
       ),
       floatingActionButton: FloatingActionButton(
         backgroundColor: _accentColor,

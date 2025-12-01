@@ -508,6 +508,13 @@ class _ProductsScreenState extends State<ProductsScreen> {
           style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
         ),
         iconTheme: const IconThemeData(color: Colors.white),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh, color: Colors.white),
+            onPressed: _loadProducts,
+            tooltip: 'Actualizar productos',
+          ),
+        ],
       ),
       floatingActionButton: FloatingActionButton(
         backgroundColor: _accentColor,

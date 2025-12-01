@@ -587,6 +587,13 @@ class _SalesManagementScreenState extends State<SalesManagementScreen> {
         backgroundColor: _primaryColor,
         foregroundColor: Colors.white,
         elevation: 0,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh, color: Colors.white),
+            onPressed: _loadSales,
+            tooltip: 'Actualizar ventas',
+          ),
+        ],
       ),
       body: Column(
         children: [

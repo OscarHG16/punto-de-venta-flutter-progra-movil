@@ -182,6 +182,13 @@ class _ProductVarietiesScreenState extends State<ProductVarietiesScreen> {
           ],
         ),
         iconTheme: const IconThemeData(color: Colors.white),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh, color: Colors.white),
+            onPressed: _loadVarieties,
+            tooltip: 'Actualizar variedades',
+          ),
+        ],
       ),
       floatingActionButton: FloatingActionButton(
         backgroundColor: _accentColor,
