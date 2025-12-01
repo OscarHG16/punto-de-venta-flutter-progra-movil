@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 import '../../../models/sale_dto.dart';
 import '../../../models/customer_dto.dart';
+import '../../../providers/sale_provider.dart';
 import '../../../services/sale_service.dart';
 import '../../../services/customer_service.dart';
 import '../../../services/auth_service.dart';
@@ -51,15 +53,15 @@ class _SalesManagementScreenState extends State<SalesManagementScreen> {
   Future<void> _initializeScreen() async {
     try {
       print('🔄 Inicializando pantalla de gestión de ventas...');
-      
+
       // Inicializar contexto del AuthService
       await _authService.initializeContext();
       print('✅ AuthService inicializado');
-      
+
       final userInfo = _authService.currentUserInfo;
       print('👤 Usuario actual: ${userInfo?.displayName ?? userInfo?.userId}');
       print('🏢 Company ID: ${userInfo?.companyId}');
-      
+
       if (userInfo != null && userInfo.companyId != null) {
         setState(() => _companyId = userInfo.companyId!);
         await _loadSales();
@@ -96,33 +98,38 @@ class _SalesManagementScreenState extends State<SalesManagementScreen> {
       print('❌ No se puede cargar ventas: companyId está vacío');
       return;
     }
-    
+
     try {
       print('💰 Cargando ventas para empresa: $_companyId');
       setState(() => _isLoading = true);
-      
-      // Cargar todas las ventas (podemos agregar paginación después si es necesario)
-      final sales = await _saleService.getAll(_companyId);
-      print('✅ Ventas cargadas: ${sales.length}');
-      
-      if (sales.isNotEmpty) {
-        print('💰 Ventas encontradas:');
-        for (var sale in sales.take(3)) { // Solo mostrar las primeras 3 en logs
-          final customerName = _getCustomerName(sale.customerId);
-          print('  - ${sale.number} - \$${sale.total} ($customerName)');
+
+      // Usar Provider para cargar ventas
+      if (mounted) {
+        final saleProvider = Provider.of<SaleProvider>(context, listen: false);
+        await saleProvider.refreshSales(_companyId);
+
+        final sales = saleProvider.sales;
+        print('✅ Ventas cargadas: ${sales.length}');
+
+        if (sales.isNotEmpty) {
+          print('💰 Ventas encontradas:');
+          for (var sale in sales.take(3)) {
+            final customerName = _getCustomerName(sale.customerId);
+            print('  - ${sale.number} - \$${sale.total} ($customerName)');
+          }
+          if (sales.length > 3) {
+            print('  ... y ${sales.length - 3} ventas más');
+          }
         }
-        if (sales.length > 3) {
-          print('  ... y ${sales.length - 3} ventas más');
-        }
+
+        setState(() {
+          _sales = sales;
+          _filteredSales = sales;
+          _isLoading = false;
+        });
+
+        _applyFilters();
       }
-      
-      setState(() {
-        _sales = sales;
-        _filteredSales = sales;
-        _isLoading = false;
-      });
-      
-      _applyFilters();
     } catch (e, stackTrace) {
       print('❌ Error al cargar ventas: $e');
       print('🔍 Stack trace: $stackTrace');
@@ -142,7 +149,9 @@ class _SalesManagementScreenState extends State<SalesManagementScreen> {
     try {
       print('👥 Cargando clientes...');
       final customers = await _customerService.getAll(_companyId);
-      _customersCache = {for (var customer in customers) customer.id!: customer};
+      _customersCache = {
+        for (var customer in customers) customer.id!: customer,
+      };
       print('✅ Clientes cargados: ${customers.length}');
     } catch (e) {
       print('⚠️ Error cargando clientes: $e');
@@ -154,12 +163,14 @@ class _SalesManagementScreenState extends State<SalesManagementScreen> {
       _filteredSales = _sales.where((sale) {
         // Filtro de búsqueda por texto
         final customerName = _getCustomerName(sale.customerId);
-        bool matchesSearch = _searchQuery.isEmpty ||
+        bool matchesSearch =
+            _searchQuery.isEmpty ||
             sale.number!.toLowerCase().contains(_searchQuery.toLowerCase()) ||
             customerName.toLowerCase().contains(_searchQuery.toLowerCase());
 
         // Filtro por método de pago
-        bool matchesPayment = _selectedPaymentFilter == 'all' ||
+        bool matchesPayment =
+            _selectedPaymentFilter == 'all' ||
             sale.paymentMethod == _selectedPaymentFilter;
 
         // Filtro por fechas
@@ -170,7 +181,8 @@ class _SalesManagementScreenState extends State<SalesManagementScreen> {
             if (_startDate != null && saleDate.isBefore(_startDate!)) {
               matchesDate = false;
             }
-            if (_endDate != null && saleDate.isAfter(_endDate!.add(const Duration(days: 1)))) {
+            if (_endDate != null &&
+                saleDate.isAfter(_endDate!.add(const Duration(days: 1)))) {
               matchesDate = false;
             }
           }
@@ -180,7 +192,11 @@ class _SalesManagementScreenState extends State<SalesManagementScreen> {
       }).toList();
 
       // Ordenar por fecha más reciente primero
-      _filteredSales.sort((a, b) => (b.saleDate ?? DateTime(1970)).compareTo(a.saleDate ?? DateTime(1970)));
+      _filteredSales.sort(
+        (a, b) => (b.saleDate ?? DateTime(1970)).compareTo(
+          a.saleDate ?? DateTime(1970),
+        ),
+      );
     });
   }
 
@@ -254,12 +270,17 @@ class _SalesManagementScreenState extends State<SalesManagementScreen> {
           children: [
             Text('¿Estás seguro de que deseas eliminar la venta?'),
             const SizedBox(height: 8),
-            Text('Número: ${sale.number}', style: const TextStyle(fontWeight: FontWeight.bold)),
+            Text(
+              'Número: ${sale.number}',
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
             Text('Cliente: ${_getCustomerName(sale.customerId)}'),
             Text('Total: \$${sale.total?.toStringAsFixed(2) ?? '0.00'}'),
             const SizedBox(height: 8),
-            const Text('Esta acción no se puede deshacer y se actualizará el balance del cliente.',
-                style: TextStyle(color: Colors.red, fontSize: 12)),
+            const Text(
+              'Esta acción no se puede deshacer y se actualizará el balance del cliente.',
+              style: TextStyle(color: Colors.red, fontSize: 12),
+            ),
           ],
         ),
         actions: [
@@ -282,39 +303,43 @@ class _SalesManagementScreenState extends State<SalesManagementScreen> {
         showDialog(
           context: context,
           barrierDismissible: false,
-          builder: (context) => const Center(
-            child: CircularProgressIndicator(),
-          ),
+          builder: (context) =>
+              const Center(child: CircularProgressIndicator()),
         );
 
         await _saleService.deleteSaleWithItems(_companyId, sale.id!, sale);
-        
+
         // Cerrar loading
         Navigator.pop(context);
 
         // Enviar notificación WhatsApp si está configurado
-        if (AppConfig.isWhatsappConfigured && 
-            sale.customerId != null && 
+        if (AppConfig.isWhatsappConfigured &&
+            sale.customerId != null &&
             _customersCache[sale.customerId] != null) {
           final customer = _customersCache[sale.customerId]!;
           if (customer.phone != null && customer.phone!.isNotEmpty) {
             try {
               // Obtener cliente actualizado (con deuda actualizada)
-              final updatedCustomer = await _customerService.getById(_companyId, sale.customerId!);
+              final updatedCustomer = await _customerService.getById(
+                _companyId,
+                sale.customerId!,
+              );
               if (updatedCustomer != null) {
                 final message = WhatsAppService.buildSaleDeletedMessage(
                   customer: updatedCustomer,
                   saleNumber: sale.number!,
                   deletedAmount: sale.total ?? 0.0,
                 );
-                
+
                 final success = await WhatsAppService.sendMessage(
                   phoneNumber: updatedCustomer.phone!,
                   message: message,
                 );
-                
+
                 if (success) {
-                  print('✅ WhatsApp de eliminación enviado a ${updatedCustomer.name}');
+                  print(
+                    '✅ WhatsApp de eliminación enviado a ${updatedCustomer.name}',
+                  );
                 } else {
                   print('❌ Error enviando WhatsApp a ${updatedCustomer.name}');
                 }
@@ -341,7 +366,7 @@ class _SalesManagementScreenState extends State<SalesManagementScreen> {
         if (Navigator.canPop(context)) {
           Navigator.pop(context);
         }
-        
+
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -372,7 +397,7 @@ class _SalesManagementScreenState extends State<SalesManagementScreen> {
 
   Widget _buildSaleCard(SaleDTO sale) {
     final dateFormat = DateFormat('dd/MM/yyyy HH:mm');
-    
+
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: ListTile(
@@ -392,7 +417,9 @@ class _SalesManagementScreenState extends State<SalesManagementScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('Cliente: ${_getCustomerName(sale.customerId)}'),
-            Text('Fecha: ${sale.saleDate != null ? dateFormat.format(sale.saleDate!) : 'N/A'}'),
+            Text(
+              'Fecha: ${sale.saleDate != null ? dateFormat.format(sale.saleDate!) : 'N/A'}',
+            ),
             Text(
               'Total: \$${sale.total?.toStringAsFixed(2) ?? '0.00'}',
               style: TextStyle(
@@ -465,7 +492,7 @@ class _SalesManagementScreenState extends State<SalesManagementScreen> {
 
   void _showSaleDetails(SaleDTO sale) {
     final dateFormat = DateFormat('dd/MM/yyyy HH:mm');
-    
+
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
@@ -476,10 +503,24 @@ class _SalesManagementScreenState extends State<SalesManagementScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               _buildDetailRow('Cliente', _getCustomerName(sale.customerId)),
-              _buildDetailRow('Fecha', sale.saleDate != null ? dateFormat.format(sale.saleDate!) : 'N/A'),
-              _buildDetailRow('Método de pago', _getPaymentMethodLabel(sale.paymentMethod ?? 'cash')),
-              _buildDetailRow('Subtotal', '\$${sale.subtotal?.toStringAsFixed(2) ?? '0.00'}'),
-              _buildDetailRow('Total', '\$${sale.total?.toStringAsFixed(2) ?? '0.00'}'),
+              _buildDetailRow(
+                'Fecha',
+                sale.saleDate != null
+                    ? dateFormat.format(sale.saleDate!)
+                    : 'N/A',
+              ),
+              _buildDetailRow(
+                'Método de pago',
+                _getPaymentMethodLabel(sale.paymentMethod ?? 'cash'),
+              ),
+              _buildDetailRow(
+                'Subtotal',
+                '\$${sale.subtotal?.toStringAsFixed(2) ?? '0.00'}',
+              ),
+              _buildDetailRow(
+                'Total',
+                '\$${sale.total?.toStringAsFixed(2) ?? '0.00'}',
+              ),
               if (sale.notes != null && sale.notes!.isNotEmpty)
                 _buildDetailRow('Notas', sale.notes!),
             ],
@@ -566,9 +607,7 @@ class _SalesManagementScreenState extends State<SalesManagementScreen> {
                   controller: _searchController,
                   decoration: InputDecoration(
                     hintText: 'Buscar por número de venta o cliente...',
-                    hintStyle: TextStyle(
-                      color: Colors.white.withOpacity(0.7),
-                    ),
+                    hintStyle: TextStyle(color: Colors.white.withOpacity(0.7)),
                     prefixIcon: const Icon(Icons.search, color: Colors.white),
                     suffixIcon: _searchQuery.isNotEmpty
                         ? IconButton(
@@ -590,9 +629,9 @@ class _SalesManagementScreenState extends State<SalesManagementScreen> {
                   style: const TextStyle(color: Colors.white),
                   onChanged: _filterSales,
                 ),
-                
+
                 const SizedBox(height: 16),
-                
+
                 // Filtros
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
@@ -600,19 +639,33 @@ class _SalesManagementScreenState extends State<SalesManagementScreen> {
                     children: [
                       _buildFilterChip('Todos', 'all', _selectedPaymentFilter),
                       const SizedBox(width: 8),
-                      _buildFilterChip('Efectivo', 'cash', _selectedPaymentFilter),
+                      _buildFilterChip(
+                        'Efectivo',
+                        'cash',
+                        _selectedPaymentFilter,
+                      ),
                       const SizedBox(width: 8),
-                      _buildFilterChip('Tarjeta', 'card', _selectedPaymentFilter),
+                      _buildFilterChip(
+                        'Tarjeta',
+                        'card',
+                        _selectedPaymentFilter,
+                      ),
                       const SizedBox(width: 8),
-                      _buildFilterChip('Crédito', 'credit', _selectedPaymentFilter),
+                      _buildFilterChip(
+                        'Crédito',
+                        'credit',
+                        _selectedPaymentFilter,
+                      ),
                       const SizedBox(width: 16),
                       // Filtro de fechas
                       ElevatedButton.icon(
                         onPressed: _selectDateRange,
                         icon: const Icon(Icons.date_range),
-                        label: Text(_startDate != null && _endDate != null
-                            ? '${DateFormat('dd/MM').format(_startDate!)} - ${DateFormat('dd/MM').format(_endDate!)}'
-                            : 'Fechas'),
+                        label: Text(
+                          _startDate != null && _endDate != null
+                              ? '${DateFormat('dd/MM').format(_startDate!)} - ${DateFormat('dd/MM').format(_endDate!)}'
+                              : 'Fechas',
+                        ),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.white.withOpacity(0.2),
                           foregroundColor: Colors.white,
@@ -631,46 +684,50 @@ class _SalesManagementScreenState extends State<SalesManagementScreen> {
               ],
             ),
           ),
-          
+
           // Lista de ventas
           Expanded(
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator())
                 : _filteredSales.isEmpty
-                    ? Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              _searchQuery.isNotEmpty || _selectedPaymentFilter != 'all' || _startDate != null
-                                  ? Icons.search_off
-                                  : Icons.receipt_long,
-                              size: 64,
-                              color: Colors.grey,
-                            ),
-                            const SizedBox(height: 16),
-                            Text(
-                              _searchQuery.isNotEmpty || _selectedPaymentFilter != 'all' || _startDate != null
-                                  ? 'No se encontraron ventas con los filtros aplicados'
-                                  : 'No hay ventas registradas',
-                              style: const TextStyle(
-                                fontSize: 18,
-                                color: Colors.grey,
-                              ),
-                              textAlign: TextAlign.center,
-                            ),
-                          ],
+                ? Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          _searchQuery.isNotEmpty ||
+                                  _selectedPaymentFilter != 'all' ||
+                                  _startDate != null
+                              ? Icons.search_off
+                              : Icons.receipt_long,
+                          size: 64,
+                          color: Colors.grey,
                         ),
-                      )
-                    : RefreshIndicator(
-                        onRefresh: _loadSales,
-                        child: ListView.builder(
-                          itemCount: _filteredSales.length,
-                          itemBuilder: (context, index) {
-                            return _buildSaleCard(_filteredSales[index]);
-                          },
+                        const SizedBox(height: 16),
+                        Text(
+                          _searchQuery.isNotEmpty ||
+                                  _selectedPaymentFilter != 'all' ||
+                                  _startDate != null
+                              ? 'No se encontraron ventas con los filtros aplicados'
+                              : 'No hay ventas registradas',
+                          style: const TextStyle(
+                            fontSize: 18,
+                            color: Colors.grey,
+                          ),
+                          textAlign: TextAlign.center,
                         ),
-                      ),
+                      ],
+                    ),
+                  )
+                : RefreshIndicator(
+                    onRefresh: _loadSales,
+                    child: ListView.builder(
+                      itemCount: _filteredSales.length,
+                      itemBuilder: (context, index) {
+                        return _buildSaleCard(_filteredSales[index]);
+                      },
+                    ),
+                  ),
           ),
         ],
       ),

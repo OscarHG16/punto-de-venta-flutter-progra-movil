@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 import '../../../models/product_dto.dart';
 import '../../../models/product_variety_dto.dart';
 import '../../../models/customer_dto.dart';
 import '../../../models/sale_dto.dart';
 import '../../../models/sale_item_dto.dart';
-import '../../../services/product_service.dart';
-import '../../../services/product_variety_service.dart';
+import '../../../providers/product_provider.dart';
+import '../../../providers/variety_provider.dart';
+import '../../../providers/customer_provider.dart';
 import '../../../services/customer_service.dart';
 import '../../../services/sale_service.dart';
 import '../../../services/whatsapp_service.dart';
@@ -20,9 +22,9 @@ class NewSaleScreen extends StatefulWidget {
 }
 
 class _NewSaleScreenState extends State<NewSaleScreen> {
-  final ProductService _productService = ProductService();
-  final ProductVarietyService _varietyService = ProductVarietyService();
-  final CustomerService _customerService = CustomerService();
+  // Solo mantenemos los servicios que aún se usan directamente
+  final CustomerService _customerService =
+      CustomerService(); // Usado para actualizar deuda
   final SaleService _saleService = SaleService();
   final AuthService _authService = AuthService();
 
@@ -129,25 +131,41 @@ class _NewSaleScreenState extends State<NewSaleScreen> {
       print('📊 Cargando datos para companyId: $_companyId');
       setState(() => _isLoading = true);
 
-      final results = await Future.wait([
-        _productService.getActiveProducts(_companyId),
-        _varietyService.getActiveVarieties(_companyId),
-        _customerService.getActiveCustomers(_companyId),
-      ]);
+      // Usar Providers para cargar datos
+      if (mounted) {
+        final productProvider = Provider.of<ProductProvider>(
+          context,
+          listen: false,
+        );
+        final varietyProvider = Provider.of<VarietyProvider>(
+          context,
+          listen: false,
+        );
+        final customerProvider = Provider.of<CustomerProvider>(
+          context,
+          listen: false,
+        );
 
-      print('✅ Datos cargados:');
-      print('   - Productos: ${(results[0] as List).length}');
-      print('   - Variedades: ${(results[1] as List).length}');
-      print('   - Clientes: ${(results[2] as List).length}');
+        await Future.wait([
+          productProvider.loadProducts(_companyId),
+          varietyProvider.loadVarieties(_companyId),
+          customerProvider.loadCustomers(_companyId),
+        ]);
 
-      setState(() {
-        _products = results[0] as List<ProductDTO>;
-        _varieties = results[1] as List<ProductVarietyDTO>;
-        _customers = results[2] as List<CustomerDTO>;
-        _isLoading = false;
-      });
+        print('✅ Datos cargados:');
+        print('   - Productos: ${productProvider.products.length}');
+        print('   - Variedades: ${varietyProvider.varieties.length}');
+        print('   - Clientes: ${customerProvider.customers.length}');
 
-      print('🎉 Datos establecidos correctamente');
+        setState(() {
+          _products = productProvider.products;
+          _varieties = varietyProvider.varieties;
+          _customers = customerProvider.customers;
+          _isLoading = false;
+        });
+
+        print('🎉 Datos establecidos correctamente');
+      }
     } catch (e) {
       print('💥 Error al cargar datos: $e');
       setState(() => _isLoading = false);

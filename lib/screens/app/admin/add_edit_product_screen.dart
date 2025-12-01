@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:provider/provider.dart';
 import '../../../models/product_dto.dart';
 import '../../../models/category_dto.dart';
+import '../../../providers/product_provider.dart';
 import '../../../services/product_service.dart';
 import '../../../services/category_service.dart';
 import '../../../services/storage_service.dart';
@@ -203,7 +205,12 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
           widget.product!.id!,
           productData,
         );
+        // Actualizar Provider
         if (mounted) {
+          Provider.of<ProductProvider>(
+            context,
+            listen: false,
+          ).updateProduct(productData);
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text('Producto "${productData.name}" actualizado'),
@@ -212,8 +219,24 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
           );
         }
       } else {
-        await _productService.insert(widget.companyId, productData);
+        final productId = await _productService.insert(widget.companyId, productData);
+        // Actualizar Provider con el producto creado (agregar el ID retornado)
         if (mounted) {
+          final createdProduct = ProductDTO(
+            id: productId,
+            name: productData.name,
+            description: productData.description,
+            categoryId: productData.categoryId,
+            companyId: productData.companyId,
+            barcode: productData.barcode,
+            sku: productData.sku,
+            basePrice: productData.basePrice,
+            imageUrl: productData.imageUrl,
+            isActive: productData.isActive,
+            createdAt: DateTime.now(),
+            updatedAt: DateTime.now(),
+          );
+          Provider.of<ProductProvider>(context, listen: false).addProduct(createdProduct);
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text('Producto "${productData.name}" creado'),

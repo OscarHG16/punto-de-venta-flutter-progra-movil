@@ -1,8 +1,14 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:provider/provider.dart';
 import 'package:punto_de_venta/config/app_config.dart';
 import 'package:punto_de_venta/firebase_options.dart';
+import 'package:punto_de_venta/providers/product_provider.dart';
+import 'package:punto_de_venta/providers/customer_provider.dart';
+import 'package:punto_de_venta/providers/sale_provider.dart';
+import 'package:punto_de_venta/providers/variety_provider.dart';
+import 'package:punto_de_venta/providers/category_provider.dart';
 import 'package:punto_de_venta/screens/app/admin/add_edit_customer_screen.dart';
 import 'package:punto_de_venta/screens/app/admin/add_edit_product_screen.dart';
 import 'package:punto_de_venta/screens/app/admin/add_edit_provider_screen.dart';
@@ -35,7 +41,18 @@ void main() async {
 
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
-  runApp(const MyApp());
+  runApp(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => ProductProvider()),
+        ChangeNotifierProvider(create: (_) => CustomerProvider()),
+        ChangeNotifierProvider(create: (_) => SaleProvider()),
+        ChangeNotifierProvider(create: (_) => VarietyProvider()),
+        ChangeNotifierProvider(create: (_) => CategoryProvider()),
+      ],
+      child: const MyApp(),
+    ),
+  );
 }
 
 class MyApp extends StatefulWidget {

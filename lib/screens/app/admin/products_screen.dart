@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../../../models/product_dto.dart';
 import '../../../models/category_dto.dart';
+import '../../../providers/product_provider.dart';
+import '../../../providers/category_provider.dart';
 import '../../../services/product_service.dart';
 import '../../../services/category_service.dart';
 import '../../../services/auth_service.dart';
@@ -47,7 +50,30 @@ class _ProductsScreenState extends State<ProductsScreen> {
     print('DEBUG: Company ID después de inicializar: $_companyId');
 
     if (_companyId != null) {
-      await Future.wait([_loadProducts(), _loadCategories()]);
+      // Cargar datos usando Provider
+      if (mounted) {
+        final productProvider = Provider.of<ProductProvider>(
+          context,
+          listen: false,
+        );
+        final categoryProvider = Provider.of<CategoryProvider>(
+          context,
+          listen: false,
+        );
+
+        await Future.wait([
+          productProvider.loadProducts(_companyId!),
+          categoryProvider.loadCategories(_companyId!),
+        ]);
+
+        // Sincronizar con estado local
+        setState(() {
+          _products = productProvider.products;
+          _filteredProducts = productProvider.products;
+          _categories = categoryProvider.categories;
+          _isLoading = false;
+        });
+      }
     } else {
       print(
         'DEBUG: Company ID sigue siendo null después de inicializar contexto',
@@ -61,10 +87,16 @@ class _ProductsScreenState extends State<ProductsScreen> {
 
     setState(() => _isLoading = true);
     try {
-      final products = await _productService.getActiveProducts(_companyId!);
+      // Usar Provider para refrescar
+      final productProvider = Provider.of<ProductProvider>(
+        context,
+        listen: false,
+      );
+      await productProvider.refreshProducts(_companyId!);
+
       setState(() {
-        _products = products;
-        _filteredProducts = products;
+        _products = productProvider.products;
+        _filteredProducts = productProvider.products;
         _isLoading = false;
       });
     } catch (e) {
@@ -77,12 +109,15 @@ class _ProductsScreenState extends State<ProductsScreen> {
     if (_companyId == null) return;
 
     try {
-      // Obtener solo las activas
-      final categories = await _categoryService.getActiveCategories(
-        _companyId!,
+      // Usar Provider para refrescar
+      final categoryProvider = Provider.of<CategoryProvider>(
+        context,
+        listen: false,
       );
+      await categoryProvider.refreshCategories(_companyId!);
+
       setState(() {
-        _categories = categories;
+        _categories = categoryProvider.categories;
       });
     } catch (e) {
       print('Error al cargar categorías: $e');
